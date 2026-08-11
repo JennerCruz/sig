@@ -1,0 +1,6 @@
+{
+  "name": "CipherPair - Signal E2EE Messaging",
+  "description": "Ultra-secure end-to-end encrypted dual messaging app with Signal protocol key exchange, disappearing messages, delivery/read receipts, safety numbers, and device PIN security.",
+  "requestFramePermissions": ["camera", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
