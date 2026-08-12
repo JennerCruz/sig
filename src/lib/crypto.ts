@@ -184,3 +184,33 @@ export async function generateSafetyNumber(pubKeyA: string, pubKeyB: string): Pr
   const blocks = digits.match(/.{1,5}/g) || [];
   return blocks.join(' ');
 }
+
+/**
+ * Generate cryptographically random high-entropy Pairing Key
+ * Format: CP-7F4K-92MX-Q8TZ (16 uppercase alphanumeric chars in 4 groups)
+ */
+export function generatePairingKey(): string {
+  const chars = '0123456789ABCDEFGHJKLMNPQRSTUVWXYZ'; // exclude confusing 0/O 1/I if desired, or standard 36 chars
+  const array = new Uint8Array(12);
+  window.crypto.getRandomValues(array);
+  
+  let result = '';
+  for (let i = 0; i < 12; i++) {
+    result += chars[array[i] % chars.length];
+  }
+  
+  // Format as CP-XXXX-XXXX-XXXX
+  return `CP-${result.slice(0, 4)}-${result.slice(4, 8)}-${result.slice(8, 12)}`;
+}
+
+/**
+ * SHA-256 Hash of string (used for zero-knowledge pairing key server verification)
+ */
+export async function hashPairingKey(key: string): Promise<string> {
+  const normalizedKey = key.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const buffer = new TextEncoder().encode(`cipherpair_salt_v1:${normalizedKey}`);
+  const hashBuffer = await window.crypto.subtle.digest('SHA-256', buffer);
+  const hashArray = Array.from(new Uint8Array(hashBuffer));
+  return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+}
+

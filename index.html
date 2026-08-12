@@ -1,13 +1,38 @@
 <!doctype html>
-<html lang="en">
+<html lang="es" class="dark">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>My Google AI Studio App</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <title>CipherPair - Mensajería Segura E2EE</title>
+    
+    <!-- PWA Primary Meta Tags -->
+    <meta name="title" content="CipherPair - Mensajería Cifrada E2EE" />
+    <meta name="description" content="Mensajería privada punto a punto cifrada de extremo a extremo con protocolo Signal ECDH P-256." />
+    <meta name="theme-color" content="#020617" />
+    
+    <!-- iOS / Apple PWA Support -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="CipherPair" />
+    <link rel="apple-touch-icon" href="/icon-192.svg" />
+
+    <!-- Web App Manifest -->
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="icon" type="image/svg+xml" href="/icon-192.svg" />
   </head>
-  <body>
+  <body class="bg-slate-950 text-slate-100 antialiased selection:bg-emerald-500 selection:text-slate-950">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
+
+    <!-- PWA Service Worker Registration -->
+    <script>
+      if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === 'localhost')) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('/sw.js')
+            .then(reg => console.log('CipherPair PWA SW registrado:', reg.scope))
+            .catch(err => console.log('Error al registrar SW:', err));
+        });
+      }
+    </script>
   </body>
 </html>
-

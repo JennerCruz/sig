@@ -16,6 +16,7 @@ import {
   PeerDevice,
   WSMessageEvent,
   MessageStatus,
+  StoredPairingState,
 } from './types';
 import {
   generateDeviceKeyPair,
@@ -23,7 +24,8 @@ import {
   decryptE2E,
 } from './lib/crypto';
 import { soundFx, requestNotificationPermission, sendLocalNotification } from './lib/audio';
-import { Lock, ShieldCheck, Flame, AlertCircle, Sparkles, Smartphone, RefreshCw } from 'lucide-react';
+import { getWsUrl, getAppUrl } from './lib/config';
+import { Lock, ShieldCheck, Sparkles, Smartphone, LogOut, AlertCircle } from 'lucide-react';
 
 export default function App() {
   // Device & Cryptographic State
@@ -32,8 +34,9 @@ export default function App() {
   const [myDeviceName, setMyDeviceName] = useState<string>('');
   const [myPublicKeyBase64, setMyPublicKeyBase64] = useState<string>('');
 
-  // Channel & Peer State
-  const [roomId, setRoomId] = useState<string>('cipher-pair-88');
+  // Room & Session State
+  const [roomId, setRoomId] = useState<string | null>(null);
+  const [sessionTicket, setSessionTicket] = useState<string | null>(null);
   const [peerDevice, setPeerDevice] = useState<PeerDevice | null>(null);
   const [peerTyping, setPeerTyping] = useState<boolean>(false);
 
@@ -56,31 +59,13 @@ export default function App() {
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const typingTimeoutRef = useRef<any>(null);
 
-  // Parse Room ID from URL if present (e.g. ?room=xyz)
+  // Initialize Local Device Identity Keys & Check Stored Session
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const roomParam = params.get('room');
-    if (roomParam) {
-      setRoomId(roomParam);
-    }
-
-    // Request browser notification permission
-    requestNotificationPermission();
-
-    // Check stored PIN
-    const savedPin = localStorage.getItem('cipherpair_pin');
-    if (savedPin) {
-      setPinHash(savedPin);
-      setIsLocked(true);
-    }
-  }, []);
-
-  // Initialize Web Crypto Key Pair for Local Device
-  useEffect(() => {
-    async function initKeys() {
+    async function initKeysAndSession() {
+      // Device ID
       let storedDeviceId = localStorage.getItem('cipherpair_device_id');
       if (!storedDeviceId) {
-        storedDeviceId = 'device-' + Math.random().toString(36).substring(2, 9);
+        storedDeviceId = 'dev_' + Math.random().toString(36).substring(2, 11);
         localStorage.setItem('cipherpair_device_id', storedDeviceId);
       }
       setMyDeviceId(storedDeviceId);
@@ -88,24 +73,64 @@ export default function App() {
       const deviceName = 'Dispositivo ' + storedDeviceId.slice(-4).toUpperCase();
       setMyDeviceName(deviceName);
 
+      // Web Crypto ECDH Key Pair
       const generated = await generateDeviceKeyPair();
       setKeyPair(generated.keyPair);
       setMyPublicKeyBase64(generated.publicKeyBase64);
+
+      // Check stored PIN
+      const savedPin = localStorage.getItem('cipherpair_pin');
+      if (savedPin) {
+        setPinHash(savedPin);
+        setIsLocked(true);
+      }
+
+      // Check saved active pairing session
+      const savedSession = localStorage.getItem('cipherpair_session');
+      if (savedSession) {
+        try {
+          const parsed: StoredPairingState = JSON.parse(savedSession);
+          if (parsed.roomId && parsed.sessionTicket) {
+            setRoomId(parsed.roomId);
+            setSessionTicket(parsed.sessionTicket);
+            if (parsed.peerDevice) {
+              setPeerDevice(parsed.peerDevice);
+            }
+          }
+        } catch (e) {
+          localStorage.removeItem('cipherpair_session');
+        }
+      } else {
+        // If no session and hash has token, or no session at all, show pairing modal
+        setShowPairingModal(true);
+      }
+
+      // Notification Permission
+      requestNotificationPermission();
     }
-    initKeys();
+
+    initKeysAndSession();
+  }, []);
+
+  // Check URL Hash on Load for Auto-Opening Pairing Screen
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.location.hash) {
+      if (window.location.hash.includes('token=')) {
+        setShowPairingModal(true);
+      }
+    }
   }, []);
 
   // WebSocket Connection Lifecycle
   useEffect(() => {
-    if (!keyPair || !myDeviceId || !myPublicKeyBase64 || !roomId) return;
+    if (!keyPair || !myDeviceId || !myPublicKeyBase64 || !roomId || !sessionTicket) return;
 
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const wsUrl = `${protocol}//${window.location.host}`;
+    const wsUrl = getWsUrl();
     const ws = new WebSocket(wsUrl);
     wsRef.current = ws;
 
     ws.onopen = () => {
-      // Send JOIN frame with local identity public key
+      // Send JOIN frame with local identity public key and session authentication ticket
       const joinEvent: WSMessageEvent = {
         type: 'JOIN',
         roomId,
@@ -114,6 +139,7 @@ export default function App() {
           deviceId: myDeviceId,
           deviceName: myDeviceName,
           publicKeyBase64: myPublicKeyBase64,
+          sessionTicket,
         },
       };
       ws.send(JSON.stringify(joinEvent));
@@ -129,15 +155,26 @@ export default function App() {
             const { peers } = msg.payload;
             const peer = peers.find((p: any) => p.deviceId !== myDeviceId);
             if (peer) {
-              setPeerDevice({
-                deviceId: peer.deviceId,
-                deviceName: peer.deviceName,
-                publicKeyBase64: peer.publicKeyBase64,
-                online: peer.online,
-                verified: false,
+              setPeerDevice((prev) => {
+                const updated: PeerDevice = {
+                  deviceId: peer.deviceId,
+                  deviceName: peer.deviceName,
+                  publicKeyBase64: peer.publicKeyBase64,
+                  online: peer.online,
+                  verified: prev?.verified || false,
+                };
+
+                // Update stored session peer info
+                if (roomId && sessionTicket) {
+                  localStorage.setItem(
+                    'cipherpair_session',
+                    JSON.stringify({ roomId, sessionTicket, myDeviceId, peerDevice: updated })
+                  );
+                }
+                return updated;
               });
             } else {
-              setPeerDevice(null);
+              setPeerDevice((prev) => (prev ? { ...prev, online: false } : null));
             }
             break;
           }
@@ -162,7 +199,7 @@ export default function App() {
               if (soundEnabled) soundFx.playReceived();
               sendLocalNotification('CipherPair E2EE', 'Nuevo mensaje cifrado recibido.');
 
-              // Notify sender that message was delivered & read if window is focused
+              // Notify sender that message was delivered & read
               const readTimestamp = Date.now();
               ws.send(
                 JSON.stringify({
@@ -216,8 +253,14 @@ export default function App() {
           }
 
           case 'ERROR': {
-            if (msg.payload?.code === 'ROOM_FULL') {
+            if (msg.payload?.code === 'UNAUTHORIZED_JOIN') {
               alert(msg.payload.message);
+              // Clear stored session and request fresh pairing
+              localStorage.removeItem('cipherpair_session');
+              setRoomId(null);
+              setSessionTicket(null);
+              setPeerDevice(null);
+              setShowPairingModal(true);
             }
             break;
           }
@@ -230,7 +273,7 @@ export default function App() {
     return () => {
       ws.close();
     };
-  }, [keyPair, myDeviceId, myPublicKeyBase64, roomId, soundEnabled]);
+  }, [keyPair, myDeviceId, myPublicKeyBase64, roomId, sessionTicket, soundEnabled]);
 
   // Scroll to bottom when new messages arrive
   useEffect(() => {
@@ -244,8 +287,8 @@ export default function App() {
     mediaType?: 'image' | 'voice',
     mediaUrl?: string
   ) => {
-    if (!keyPair || !peerDevice || !wsRef.current) {
-      alert('Se requiere que el segundo dispositivo ("Susodicho") esté conectado para cifrar la comunicación E2E.');
+    if (!keyPair || !peerDevice || !wsRef.current || !roomId) {
+      alert('Se requiere que el segundo dispositivo esté vinculado y conectado para cifrar la comunicación E2E.');
       return;
     }
 
@@ -300,7 +343,7 @@ export default function App() {
   const handleBurnMessage = (messageId: string) => {
     setMessages((prev) => prev.filter((m) => m.id !== messageId));
 
-    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN && roomId) {
       wsRef.current.send(
         JSON.stringify({
           type: 'BURN_MESSAGE',
@@ -314,7 +357,7 @@ export default function App() {
 
   // Emit Typing Status
   const handleEmitTyping = () => {
-    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN && roomId) {
       wsRef.current.send(
         JSON.stringify({
           type: 'TYPING',
@@ -330,7 +373,7 @@ export default function App() {
   const handlePanicWipe = () => {
     if (confirm('🚨 ¿Ejecutar Purga de Pánico? Se destruirán de forma irreversible todas las claves de cifrado y los mensajes.')) {
       setMessages([]);
-      if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN && roomId) {
         wsRef.current.send(
           JSON.stringify({
             type: 'PANIC_WIPE',
@@ -345,25 +388,46 @@ export default function App() {
     }
   };
 
-  // Join New Room or Switch Device
-  const handleJoinRoom = (newRoomId: string, newDeviceName: string) => {
-    setRoomId(newRoomId);
-    setMyDeviceName(newDeviceName);
+  // Handle Pairing Completed (from PairingScreen)
+  const handlePairingComplete = (data: { roomId: string; sessionTicket: string; peerDevice?: PeerDevice }) => {
+    setRoomId(data.roomId);
+    setSessionTicket(data.sessionTicket);
+    if (data.peerDevice) {
+      setPeerDevice(data.peerDevice);
+    }
+
+    // Save session in localStorage for automatic re-connection
+    localStorage.setItem(
+      'cipherpair_session',
+      JSON.stringify({
+        roomId: data.roomId,
+        sessionTicket: data.sessionTicket,
+        myDeviceId,
+        peerDevice: data.peerDevice,
+      })
+    );
+
     setMessages([]);
     setShowPairingModal(false);
   };
 
-  // Open Second Device Simulator in a New Tab
-  const handleSimulatePeer = () => {
-    const peerUrl = `${window.location.origin}${window.location.pathname}?room=${roomId}`;
-    window.open(peerUrl, '_blank');
+  // Unpair / Reset Connection
+  const handleUnpair = () => {
+    if (confirm('¿Desvincular este dispositivo y cerrar el canal E2EE? Deberás generar una nueva clave de vinculación.')) {
+      localStorage.removeItem('cipherpair_session');
+      setRoomId(null);
+      setSessionTicket(null);
+      setPeerDevice(null);
+      setMessages([]);
+      setShowPairingModal(true);
+    }
   };
 
   return (
     <div className="flex flex-col h-screen bg-slate-950 text-slate-100 font-sans selection:bg-emerald-500 selection:text-slate-950">
       {/* Top Bar */}
       <Navbar
-        peerConnected={!!peerDevice}
+        peerConnected={!!peerDevice?.online}
         peerDeviceName={peerDevice?.deviceName}
         isVerified={isVerified}
         onOpenSafetyNumber={() => setShowSafetyModal(true)}
@@ -381,29 +445,23 @@ export default function App() {
       {/* Main Chat Container */}
       <main className="flex-1 overflow-y-auto p-4 md:p-6 max-w-4xl w-full mx-auto flex flex-col justify-between">
         {/* Banner header for empty or unverified chat */}
-        {!peerDevice ? (
+        {!roomId || !peerDevice ? (
           <div className="my-auto flex flex-col items-center justify-center text-center p-8 bg-slate-900/60 border border-slate-800 rounded-3xl backdrop-blur-md shadow-2xl">
             <div className="w-16 h-16 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center mb-4 animate-bounce">
               <Smartphone className="w-8 h-8 text-emerald-400" />
             </div>
             <h2 className="text-xl font-bold text-slate-100 mb-2">
-              Esperando al Segundo Dispositivo ("El Susodicho")
+              Esperando Vinculación de Dispositivo ("El Susodicho")
             </h2>
             <p className="text-xs text-slate-400 max-w-md mb-6 leading-relaxed">
-              Esta aplicación está diseñada exclusivamente para la mensajería privada punto a punto entre 2 susodichos con claves ECDH P-256 e intercambio de claves estilo Signal.
+              Mensajería privada punto a punto entre 2 dispositivos mediante intercambio ECDH P-256 e inicio con Pairing Key única de un solo uso.
             </p>
             <div className="flex flex-wrap gap-3 justify-center">
               <button
                 onClick={() => setShowPairingModal(true)}
-                className="bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold px-5 py-2.5 rounded-xl text-xs transition-all shadow-lg shadow-emerald-950/50 flex items-center gap-2"
+                className="bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold px-6 py-3 rounded-xl text-xs transition-all shadow-lg shadow-emerald-950/50 flex items-center gap-2"
               >
-                <ShieldCheck className="w-4 h-4" /> Ver Código QR y Enlace de Vinculación
-              </button>
-              <button
-                onClick={handleSimulatePeer}
-                className="bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700 font-semibold px-4 py-2.5 rounded-xl text-xs transition-all flex items-center gap-2"
-              >
-                <Sparkles className="w-4 h-4 text-emerald-400" /> Abrir 2do Dispositivo en Nueva Pestaña
+                <ShieldCheck className="w-4 h-4" /> Generar o Ingresar Clave de Vinculación
               </button>
             </div>
           </div>
@@ -411,16 +469,24 @@ export default function App() {
           /* Active Chat Feed */
           <div className="flex-1 flex flex-col justify-end space-y-1">
             {/* E2EE Guarantee Badge */}
-            <div className="text-center my-4">
+            <div className="flex items-center justify-between my-4 px-2">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-900/90 border border-emerald-500/30 text-[11px] font-mono text-emerald-400 shadow-md">
                 <Lock className="w-3 h-3 text-emerald-400" />
-                Cifrado Extremo a Extremo Activo con {peerDevice.deviceName}
+                E2EE Activo con {peerDevice.deviceName} ({peerDevice.online ? 'En línea' : 'Desconectado'})
               </span>
+
+              <button
+                onClick={handleUnpair}
+                className="text-[11px] text-slate-400 hover:text-rose-400 flex items-center gap-1 transition-colors"
+                title="Desvincular canal"
+              >
+                <LogOut className="w-3.5 h-3.5" /> Desvincular
+              </button>
             </div>
 
             {messages.length === 0 && (
               <div className="text-center py-12 text-slate-500 text-xs font-mono">
-                Conversación vacía. Ningún mensaje se almacena sin cifrar en el servidor.
+                Conversación vacía. Ningún mensaje en claro se almacena en el servidor.
               </div>
             )}
 
@@ -483,21 +549,22 @@ export default function App() {
       {showPairingModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-md p-4 animate-fade-in">
           <div className="relative w-full max-w-2xl">
-            <button
-              onClick={() => setShowPairingModal(false)}
-              className="absolute top-8 right-8 text-slate-400 hover:text-slate-200 z-10"
-            >
-              ✕
-            </button>
+            {roomId && (
+              <button
+                onClick={() => setShowPairingModal(false)}
+                className="absolute top-8 right-8 text-slate-400 hover:text-slate-200 z-10 font-bold"
+              >
+                ✕
+              </button>
+            )}
             <PairingScreen
-              currentRoomId={roomId}
               myDeviceId={myDeviceId}
               myDeviceName={myDeviceName}
               publicKeyBase64={myPublicKeyBase64}
-              onJoinRoom={handleJoinRoom}
-              peerConnected={!!peerDevice}
+              onPairingComplete={handlePairingComplete}
+              peerConnected={!!peerDevice?.online}
               peerDeviceName={peerDevice?.deviceName}
-              onSimulatePeer={handleSimulatePeer}
+              onClose={() => setShowPairingModal(false)}
             />
           </div>
         </div>

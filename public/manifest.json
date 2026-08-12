@@ -1,0 +1,46 @@
+{
+  "name": "CipherPair - Mensajería E2EE Segura",
+  "short_name": "CipherPair",
+  "description": "Mensajería instantánea cifrada extremo a extremo con protocolo Signal ECDH P-256, llaves de vinculación únicas y mensajes efímeros.",
+  "start_url": "/",
+  "id": "/",
+  "display": "standalone",
+  "background_color": "#020617",
+  "theme_color": "#020617",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/icon-192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icon-512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ],
+  "categories": ["security", "social", "productivity"],
+  "shortcuts": [
+    {
+      "name": "Nueva Vinculación",
+      "short_name": "Vincular",
+      "description": "Generar clave de vinculación segura",
+      "url": "/#pair"
+    }
+  ]
+}

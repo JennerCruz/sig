@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ShieldCheck,
   Lock,
@@ -11,7 +11,7 @@ import {
   ShieldAlert,
   Users,
   KeyRound,
-  Sparkles,
+  Download,
 } from 'lucide-react';
 import { BurnTimerOption } from '../types';
 
@@ -46,6 +46,26 @@ export const Navbar: React.FC<Props> = ({
   onLockVault,
   onPanicWipe,
 }) => {
+  const [installPrompt, setInstallPrompt] = useState<any>(null);
+
+  useEffect(() => {
+    const handler = (e: any) => {
+      e.preventDefault();
+      setInstallPrompt(e);
+    };
+    window.addEventListener('beforeinstallprompt', handler);
+    return () => window.removeEventListener('beforeinstallprompt', handler);
+  }, []);
+
+  const handleInstallPWA = async () => {
+    if (!installPrompt) return;
+    installPrompt.prompt();
+    const choice = await installPrompt.userChoice;
+    if (choice.outcome === 'accepted') {
+      setInstallPrompt(null);
+    }
+  };
+
   return (
     <header className="bg-slate-900/90 border-b border-slate-800 backdrop-blur-md sticky top-0 z-40 px-4 py-3">
       <div className="max-w-6xl mx-auto flex items-center justify-between gap-2">
@@ -58,7 +78,7 @@ export const Navbar: React.FC<Props> = ({
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-base font-extrabold tracking-tight text-slate-100 font-sans">
-                CipherPair <span className="text-emerald-400 text-xs font-mono font-bold">E2EE</span>
+                CipherPair <span className="text-emerald-400 text-xs font-mono font-bold">E2EE PWA</span>
               </h1>
               <span className="hidden sm:inline-flex items-center gap-1 text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
                 Signal Curve P-256
@@ -83,6 +103,18 @@ export const Navbar: React.FC<Props> = ({
 
         {/* Right: Security & Action Controls */}
         <div className="flex items-center gap-1.5 sm:gap-2">
+          {/* PWA Install Button */}
+          {installPrompt && (
+            <button
+              onClick={handleInstallPWA}
+              className="px-2.5 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/50 text-emerald-300 text-xs font-bold transition-all flex items-center gap-1.5 animate-bounce"
+              title="Instalar CipherPair como App Nativa PWA"
+            >
+              <Download className="w-4 h-4 text-emerald-400" />
+              <span className="hidden sm:inline">Instalar App</span>
+            </button>
+          )}
+
           {/* Safety Number Button */}
           <button
             onClick={onOpenSafetyNumber}
@@ -151,3 +183,4 @@ export const Navbar: React.FC<Props> = ({
     </header>
   );
 };
+

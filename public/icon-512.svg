@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="100%" height="100%">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#020617"/>
+      <stop offset="50%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#020617"/>
+    </linearGradient>
+    <linearGradient id="shieldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#10b981"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+    <linearGradient id="glowGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#34d399" stop-opacity="0.4"/>
+      <stop offset="100%" stop-color="#059669" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Background -->
+  <rect width="512" height="512" rx="112" fill="url(#bgGrad)"/>
+  <rect width="504" height="504" x="4" y="4" rx="108" fill="none" stroke="#1e293b" stroke-width="8"/>
+
+  <!-- Outer Ambient Shield Glow -->
+  <path d="M 256 96 L 384 144 V 256 C 384 340 328 412 256 440 C 184 412 128 340 128 256 V 144 Z" fill="url(#glowGrad)"/>
+
+  <!-- Main Shield -->
+  <path d="M 256 112 L 368 154 V 256 C 368 328 320 392 256 418 C 192 392 144 328 144 256 V 154 Z" fill="none" stroke="url(#shieldGrad)" stroke-width="20" stroke-linejoin="round"/>
+
+  <!-- Keyhole / Lock Core -->
+  <circle cx="256" cy="232" r="32" fill="#10b981"/>
+  <path d="M 240 232 L 272 232 L 280 320 L 232 320 Z" fill="#10b981"/>
+
+  <!-- Dual Signal Waves (Pairing Nodes) -->
+  <circle cx="192" cy="200" r="12" fill="#34d399"/>
+  <circle cx="320" cy="200" r="12" fill="#34d399"/>
+  <line x1="192" y1="200" x2="320" y2="200" stroke="#34d399" stroke-width="6" stroke-dasharray="12 8"/>
+</svg>

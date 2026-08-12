@@ -48,11 +48,27 @@ export interface PeerDevice {
 export interface RoomSession {
   roomId: string;
   myDeviceId: string;
+  sessionTicket?: string;
   peerDevice?: PeerDevice;
   burnTimerDefault: BurnTimerOption;
   isLocked: boolean;
   pinHash?: string;
   stealthMode: boolean;
+}
+
+export interface PairingSessionData {
+  pairingKey: string;     // Plaintext pairing key CP-XXXX-XXXX-XXXX
+  pairingId: string;      // Server pairing ID
+  roomId: string;         // Channel room ID
+  sessionTicket: string;  // Ticket for WS join
+  expiresAt: number;      // Expiration timestamp
+}
+
+export interface StoredPairingState {
+  roomId: string;
+  sessionTicket: string;
+  myDeviceId: string;
+  peerDevice?: PeerDevice;
 }
 
 export interface WSMessageEvent {

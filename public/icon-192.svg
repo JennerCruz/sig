@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" width="100%" height="100%">
+  <defs>
+    <linearGradient id="bgGrad192" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#020617"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+    <linearGradient id="shieldGrad192" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#10b981"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="192" height="192" rx="42" fill="url(#bgGrad192)"/>
+  <rect width="188" height="188" x="2" y="2" rx="40" fill="none" stroke="#1e293b" stroke-width="3"/>
+
+  <!-- Shield -->
+  <path d="M 96 40 L 140 56 V 96 C 140 124 120 148 96 158 C 72 148 52 124 52 96 V 56 Z" fill="none" stroke="url(#shieldGrad192)" stroke-width="8" stroke-linejoin="round"/>
+
+  <!-- Lock Core -->
+  <circle cx="96" cy="86" r="12" fill="#10b981"/>
+  <path d="M 90 86 L 102 86 L 105 120 L 87 120 Z" fill="#10b981"/>
+</svg>
