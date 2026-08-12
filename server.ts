@@ -25,7 +25,7 @@ interface ClientSocket extends WebSocket {
 
 const app = express();
 const server = createServer(app);
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
 
 app.use(express.json());
 
